@@ -16,7 +16,7 @@ import {
 const ETH_BIP44_ADDRESS = "0x9858EfFD232B4033E47d90003D41EC34EcaEda94";
 
 async function firstAddressInTable(page: import("@playwright/test").Page): Promise<string> {
-  return page.locator("tbody.addresses tr").first().locator("td.address").innerText();
+  return page.locator("tbody.addresses tr .address span").first().innerText();
 }
 
 test.describe("audit known bugs (expected failures)", () => {

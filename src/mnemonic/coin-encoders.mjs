@@ -68,6 +68,17 @@ function xrpPrivkeyFromWif(wif) {
   return bytesToHex(raw.slice(1, 33));
 }
 
+/** Row private-key column for Ripple-family coins (XRP, etc.). */
+function rippleFamilyPrivkeyForDisplay({ privkey, useBip38, hasPrivkey, scalarHex }) {
+  if (!hasPrivkey || privkey === "NA") {
+    return privkey;
+  }
+  if (useBip38 && String(privkey).startsWith("6P")) {
+    return privkey;
+  }
+  return scalarHex;
+}
+
 function tronAddressFromUncompressedPubkey(uncompressedPub) {
   const pub = uncompressedPub instanceof Uint8Array ? uncompressedPub : new Uint8Array(uncompressedPub);
   const body = pub.length === 65 && pub[0] === 0x04 ? pub.slice(1) : pub;
@@ -239,6 +250,7 @@ export {
   utxoNetworkForCoin,
   xrpAddressFromLegacy,
   xrpPrivkeyFromWif,
+  rippleFamilyPrivkeyForDisplay,
   tronAddressFromUncompressedPubkey,
   cosmosAddress,
   cosmosAminoPubkey,

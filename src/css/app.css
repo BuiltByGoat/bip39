@@ -111,3 +111,14 @@ body {
 .text-weight-normal {
     font-weight: normal !important;
 }
+.btn-copy-field {
+    display: block;
+    margin-top: 6px;
+}
+.btn-copy-cell {
+    margin-left: 4px;
+}
+.btn-copy-ok {
+    background-color: #dff0d8;
+    border-color: #3c763d;
+}
