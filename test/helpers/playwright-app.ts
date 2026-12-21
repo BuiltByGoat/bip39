@@ -83,17 +83,22 @@ export async function readAddressRows(
   limit: number,
 ): Promise<Array<{ index: string; address: string; pubkey: string; privkey: string }>> {
   return page.evaluate((n) => {
+    const cellText = (cell: Element | undefined): string => {
+      if (!cell) return "";
+      const span = cell.querySelector("span");
+      return (span?.textContent ?? cell.textContent ?? "").trim();
+    };
     const rows: Array<{ index: string; address: string; pubkey: string; privkey: string }> = [];
-    const indexes = document.querySelectorAll<HTMLElement>(".index");
-    const addresses = document.querySelectorAll<HTMLElement>(".address");
-    const pubkeys = document.querySelectorAll<HTMLElement>(".pubkey");
-    const privkeys = document.querySelectorAll<HTMLElement>(".privkey");
+    const indexes = document.querySelectorAll<HTMLElement>(".addresses tr .index");
+    const addresses = document.querySelectorAll<HTMLElement>(".addresses tr .address");
+    const pubkeys = document.querySelectorAll<HTMLElement>(".addresses tr .pubkey");
+    const privkeys = document.querySelectorAll<HTMLElement>(".addresses tr .privkey");
     for (let i = 0; i < Math.min(n, indexes.length); i++) {
       rows.push({
-        index: indexes[i].innerText.trim(),
-        address: addresses[i]?.innerText.trim() ?? "",
-        pubkey: pubkeys[i]?.innerText.trim() ?? "",
-        privkey: privkeys[i]?.innerText.trim() ?? "",
+        index: cellText(indexes[i]),
+        address: cellText(addresses[i]),
+        pubkey: cellText(pubkeys[i]),
+        privkey: cellText(privkeys[i]),
       });
     }
     return rows;

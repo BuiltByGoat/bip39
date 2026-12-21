@@ -17,6 +17,7 @@ import {
   utxoNetworkForCoin,
   xrpAddressFromLegacy,
   xrpPrivkeyFromWif,
+  rippleFamilyPrivkeyForDisplay,
 } from "./coin-encoders.mjs";
 
 function bufferLike(bytes) {
@@ -294,6 +295,7 @@ const coins = {
   utxoNetworkForCoin,
   xrpAddressFromLegacy,
   xrpPrivkeyFromWif,
+  rippleFamilyPrivkeyForDisplay,
   tronAddressFromUncompressedPubkey,
   cosmosAddress,
   cosmosAminoPubkey,

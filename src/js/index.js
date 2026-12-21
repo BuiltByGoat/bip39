@@ -26,9 +26,11 @@
     var rootKeyChangedTimeoutEvent = null;
 
     var generationProcesses = [];
+    var seedDerivationGeneration = 0;
 
     var DOM = {};
     DOM.privacyScreenToggle = $(".privacy-screen-toggle");
+    DOM.clearAllSecrets = $(".clear-all-secrets");
     DOM.network = $(".network");
     DOM.bip32Client = $("#bip32-client");
     DOM.phraseNetwork = $("#network-phrase");
@@ -281,6 +283,7 @@
     function init() {
         // Events
         DOM.privacyScreenToggle.on("change", privacyScreenToggled);
+        DOM.clearAllSecrets.on("click", clearAllSecretsClicked);
         DOM.generatedStrength.on("change", generatedStrengthChanged);
         DOM.network.on("change", networkChanged);
         DOM.customCoinIdInput.on("input change", customSlip44CoinIdChanged);
@@ -334,6 +337,7 @@
         populateNetworkSelect();
         populateClientSelect();
         applyPbkdf2Rounds();
+        installCopyButtonsOnSecretFields();
     }
 
     // Event handlers
@@ -449,14 +453,15 @@
         }
         // Calculate and display
         var passphrase = DOM.passphrase.val();
-        if (!calcBip32RootKeyFromSeed(phrase, passphrase)) {
-            return;
-        }
-        calcForDerivationPath();
-        calcBip85();
-        // Show the word indexes
-        showWordIndexes();
-        writeSplitPhrase(phrase);
+        calcBip32RootKeyFromSeed(phrase, passphrase, function(ok) {
+            if (!ok) {
+                return;
+            }
+            calcForDerivationPath();
+            calcBip85();
+            showWordIndexes();
+            writeSplitPhrase(phrase);
+        });
     }
 
     function tabChanged() {
@@ -474,9 +479,13 @@
             }
             // Calculate and display
             var passphrase = DOM.passphrase.val();
-            if (!calcBip32RootKeyFromSeed(phrase, passphrase)) {
-                return;
-            }
+            calcBip32RootKeyFromSeed(phrase, passphrase, function(ok) {
+                if (!ok) {
+                    return;
+                }
+                calcForDerivationPath();
+            });
+            return;
         }
         else if (seed != "") {
           bip32RootKey = HDNode.fromSeedHex(seed, network);
@@ -893,13 +902,32 @@
         return words;
     }
 
-    function calcBip32RootKeyFromSeed(phrase, passphrase) {
+    function calcBip32RootKeyFromSeed(phrase, passphrase, callback) {
         if (!applyPbkdf2Rounds()) {
-            return false;
+            if (callback) {
+                callback(false);
+            }
+            return;
         }
-        seed = mnemonic.toSeed(phrase, passphrase);
-        bip32RootKey = HDNode.fromSeedHex(seed, network);
-        return true;
+        var generation = ++seedDerivationGeneration;
+        mnemonic.toSeedAsync(phrase, passphrase).then(function(hexSeed) {
+            if (generation !== seedDerivationGeneration) {
+                return;
+            }
+            seed = hexSeed;
+            bip32RootKey = HDNode.fromSeedHex(seed, network);
+            if (callback) {
+                callback(true);
+            }
+        }).catch(function() {
+            if (generation !== seedDerivationGeneration) {
+                return;
+            }
+            showValidationError("Could not derive seed");
+            if (callback) {
+                callback(false);
+            }
+        });
     }
 
     function calcBip32RootKeyFromBase58(rootKeyBase58) {
@@ -1449,7 +1477,12 @@
 
                 // Ripple values are different
                 if (networkName == "XRP - Ripple") {
-                    privkey = Bip32Scure.coins.xrpPrivkeyFromWif(privkey);
+                    privkey = Bip32Scure.coins.rippleFamilyPrivkeyForDisplay({
+                        privkey: privkey,
+                        useBip38: useBip38,
+                        hasPrivkey: hasPrivkey,
+                        scalarHex: keyPair.d.toBuffer(32).toString("hex"),
+                    });
                     address = Bip32Scure.coins.xrpAddressFromLegacy(address);
                 }
                 // Bitcoin Cash address format may vary
@@ -1627,9 +1660,170 @@
         if (!showPrivKey) {
             privkeyCell.addClass("invisible");
         }
+        attachRowCopyButtons(row);
         DOM.addresses.append(row);
         var rowShowQrEls = row.find("[data-show-qr]");
         setQrEvents(rowShowQrEls);
+    }
+
+    function installCopyButtonsOnSecretFields() {
+        var selectors = [
+            ".phrase",
+            ".passphrase",
+            ".entropy",
+            ".seed",
+            ".root-key",
+            ".extended-priv-key",
+            ".extended-pub-key",
+            ".account-xprv",
+            ".account-xpub",
+            ".bip85Field",
+            ".csv",
+        ];
+        for (var s = 0; s < selectors.length; s++) {
+            $(selectors[s]).each(function() {
+                var el = this;
+                if (el.__bip39CopyInstalled) {
+                    return;
+                }
+                el.__bip39CopyInstalled = true;
+                var field = $(el);
+                var btn = $('<button type="button" class="btn btn-default btn-sm btn-copy-field">Copy</button>');
+                btn.on("click", copyFieldClicked);
+                if (el.nextSibling) {
+                    el.parentNode.insertBefore(btn[0], el.nextSibling);
+                } else {
+                    el.parentNode.appendChild(btn[0]);
+                }
+            });
+        }
+    }
+
+    function attachRowCopyButtons(row) {
+        row.find("td").each(function() {
+            var cell = $(this);
+            if (cell.find(".btn-copy-cell").length > 0) {
+                return;
+            }
+            var btn = $('<button type="button" class="btn btn-default btn-xs btn-copy-cell">Copy</button>');
+            btn.on("click", copyCellClicked);
+            cell[0].appendChild(document.createTextNode(" "));
+            cell[0].appendChild(btn[0]);
+        });
+    }
+
+    function showCopyConfirmation(buttonEl) {
+        var btn = $(buttonEl);
+        var node = btn[0];
+        var prior = node.__bip39CopyLabel;
+        if (prior === undefined) {
+            prior = btn.text();
+            node.__bip39CopyLabel = prior;
+        }
+        btn.text("Copied!");
+        btn.addClass("btn-copy-ok");
+        setTimeout(function() {
+            btn.text(prior);
+            btn.removeClass("btn-copy-ok");
+        }, 1500);
+    }
+
+    function copyTextFromUserGesture(text, buttonEl) {
+        var value = String(text);
+        if (value.length === 0 || value === "NA") {
+            return;
+        }
+        var confirm = function() {
+            showCopyConfirmation(buttonEl);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(value).then(confirm).catch(function() {
+                if (copyTextFallback(value)) {
+                    confirm();
+                }
+            });
+            return;
+        }
+        if (copyTextFallback(value)) {
+            confirm();
+        }
+    }
+
+    function copyTextFallback(text) {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = false;
+        try {
+            ok = document.execCommand("copy");
+        }
+        finally {
+            document.body.removeChild(ta);
+        }
+        return ok;
+    }
+
+    function copyFieldClicked(e) {
+        e.preventDefault();
+        var btn = this;
+        var field = btn.previousElementSibling;
+        if (!field || (field.tagName !== "TEXTAREA" && field.tagName !== "INPUT")) {
+            var parent = btn.parentElement;
+            field = parent ? parent.querySelector("textarea, input") : null;
+        }
+        if (!field) {
+            return;
+        }
+        copyTextFromUserGesture(field.value, btn);
+    }
+
+    function copyCellClicked(e) {
+        e.preventDefault();
+        var td = this.closest("td");
+        var span = td ? td.querySelector("span") : null;
+        var text = span ? span.textContent : "";
+        copyTextFromUserGesture(text, this);
+    }
+
+    function zeroSensitiveVar(value) {
+        if (value === null || value === undefined) {
+            return null;
+        }
+        if (typeof value === "string") {
+            return "";
+        }
+        return null;
+    }
+
+    function clearAllSecretsClicked(e) {
+        e.preventDefault();
+        if (!confirm("Clear all secrets from this page?")) {
+            return;
+        }
+        seedDerivationGeneration++;
+        stopGenerating();
+        DOM.phrase.val("");
+        DOM.phraseSplit.val("");
+        DOM.passphrase.val("");
+        DOM.entropy.val("");
+        DOM.seed.val("");
+        DOM.rootKey.val("");
+        DOM.bip38Password.val("");
+        DOM.bip85Field.val("");
+        clearAddressesList();
+        clearDerivedKeys();
+        clearRootKey();
+        DOM.extendedPubKey.val("");
+        seed = zeroSensitiveVar(seed);
+        bip32RootKey = zeroSensitiveVar(bip32RootKey);
+        bip32ExtendedKey = zeroSensitiveVar(bip32ExtendedKey);
+        destroyQr();
+        hidePending();
+        hideValidationError();
     }
 
     function hasStrongRandom() {
@@ -2301,9 +2495,12 @@
             var row = $(rows[i]);
             var cells = row.find("td");
             for (var j=0; j<cells.length; j++) {
-                var cell = $(cells[j]);
-                if (!cell.children().hasClass("invisible")) {
-                    tableCsv = tableCsv + cell.text();
+                var cellNode = cells.nodes[j];
+                var spanNode = cellNode.querySelector("span");
+                var valueCellVisible = !spanNode || !spanNode.classList.contains("invisible");
+                if (valueCellVisible) {
+                    var cellText = spanNode ? spanNode.textContent : $(cellNode).text();
+                    tableCsv = tableCsv + cellText;
                 }
                 if (j != cells.length - 1) {
                     tableCsv = tableCsv + ",";
@@ -2432,20 +2629,6 @@
             onSelect: function() {
                 DOM.bip32path.val("m/0'/0'");
                 DOM.hardenedAddresses.prop('checked', true);
-            },
-        },
-        {
-            name: "blockchain.info",
-            onSelect: function() {
-                DOM.bip32path.val("m/44'/0'/0'");
-                DOM.hardenedAddresses.prop('checked', false);
-            },
-        },
-        {
-            name: "MultiBit HD",
-            onSelect: function() {
-                DOM.bip32path.val("m/0'/0");
-                DOM.hardenedAddresses.prop('checked', false);
             },
         },
         {

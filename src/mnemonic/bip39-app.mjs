@@ -195,6 +195,15 @@ function Mnemonic(language) {
     return bytesToHex(seedBytes);
   };
 
+  this.toSeedAsync = async function (mnemonic, passphrase) {
+    passphrase = passphrase || "";
+    const rounds = parsePbkdf2Rounds(runtime.PBKDF2_ROUNDS);
+    const words = splitWords(mnemonic);
+    const proper = joinWords(words, language);
+    const seedBytes = await pbkdf2SeedBytesPreferWebCrypto(proper, passphrase, rounds, language);
+    return bytesToHex(seedBytes);
+  };
+
   this.splitWords = splitWords;
   this.joinWords = function (words) {
     return joinWords(words, language);
