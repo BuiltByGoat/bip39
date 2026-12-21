@@ -28,6 +28,10 @@
     var generationProcesses = [];
     var seedDerivationGeneration = 0;
 
+    function invalidatePendingSeedDerivation() {
+        seedDerivationGeneration++;
+    }
+
     var DOM = {};
     DOM.privacyScreenToggle = $(".privacy-screen-toggle");
     DOM.clearAllSecrets = $(".clear-all-secrets");
@@ -232,6 +236,7 @@
     }
 
     function clearStaleDerivedFromValidation() {
+        invalidatePendingSeedDerivation();
         seed = null;
         bip32RootKey = null;
         bip32ExtendedKey = null;
@@ -243,6 +248,7 @@
     }
 
     function clearStaleDerivedFromRootOrSeedValidation() {
+        invalidatePendingSeedDerivation();
         bip32RootKey = null;
         clearDerivedOutputsOnly();
     }
@@ -488,6 +494,7 @@
             return;
         }
         else if (seed != "") {
+          invalidatePendingSeedDerivation();
           bip32RootKey = HDNode.fromSeedHex(seed, network);
           var rootKeyBase58 = bip32RootKey.toBase58();
           DOM.rootKey.val(rootKeyBase58);
@@ -502,6 +509,7 @@
                 return;
             }
             // Calculate and display
+            invalidatePendingSeedDerivation();
             calcBip32RootKeyFromBase58(rootKeyBase58);
         }
         calcForDerivationPath();
@@ -578,6 +586,11 @@
         }
         hideValidationError();
         showPending();
+        invalidatePendingSeedDerivation();
+        if (phraseChangeTimeoutEvent != null) {
+            clearTimeout(phraseChangeTimeoutEvent);
+            phraseChangeTimeoutEvent = null;
+        }
         // Clear existing mnemonic and passphrase
         DOM.phrase.val("");
         DOM.phraseSplit.val("");
@@ -602,6 +615,11 @@
         }
         hideValidationError();
         showPending();
+        invalidatePendingSeedDerivation();
+        if (phraseChangeTimeoutEvent != null) {
+            clearTimeout(phraseChangeTimeoutEvent);
+            phraseChangeTimeoutEvent = null;
+        }
         // Clear existing mnemonic and passphrase
         DOM.phrase.val("");
         DOM.phraseSplit.val("");
@@ -615,6 +633,7 @@
     }
 
     function seedChanged() {
+        invalidatePendingSeedDerivation();
         showPending();
         hideValidationError();
         seed = DOM.seed.val();
@@ -633,6 +652,7 @@
     }
 
     function rootKeyChanged() {
+        invalidatePendingSeedDerivation();
         showPending();
         hideValidationError();
         var rootKeyBase58 = DOM.rootKey.val();
@@ -910,8 +930,13 @@
             return;
         }
         var generation = ++seedDerivationGeneration;
+        var derivationPhrase = phrase;
+        var derivationPassphrase = passphrase;
         mnemonic.toSeedAsync(phrase, passphrase).then(function(hexSeed) {
             if (generation !== seedDerivationGeneration) {
+                return;
+            }
+            if (DOM.phrase.val() !== derivationPhrase || DOM.passphrase.val() !== derivationPassphrase) {
                 return;
             }
             seed = hexSeed;
@@ -1799,12 +1824,19 @@
         return null;
     }
 
+    function clearSecretDisplayFields() {
+        clearEntropyFeedback();
+        DOM.entropyWordIndexes.html("&nbsp;");
+        DOM.entropyChecksum.html("&nbsp;");
+        DOM.phraseSplitWarn.html("");
+    }
+
     function clearAllSecretsClicked(e) {
         e.preventDefault();
         if (!confirm("Clear all secrets from this page?")) {
             return;
         }
-        seedDerivationGeneration++;
+        invalidatePendingSeedDerivation();
         stopGenerating();
         DOM.phrase.val("");
         DOM.phraseSplit.val("");
@@ -1814,6 +1846,7 @@
         DOM.rootKey.val("");
         DOM.bip38Password.val("");
         DOM.bip85Field.val("");
+        clearSecretDisplayFields();
         clearAddressesList();
         clearDerivedKeys();
         clearRootKey();

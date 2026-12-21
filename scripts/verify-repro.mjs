@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const standalone = path.join(repoRoot, "bip39-standalone.html");
 const EXPECTED_SHA256 =
-  "82e8a746c4567607ff094ae96fb254cd0b05edf2cd83889fdf69d93d76940134";
+  "221591eb77d93748744c8844c97c301d939740506afc7aae8904e5d9b4ad3e1e";
 
 function sha256File(file) {
   const data = readFileSync(file);
